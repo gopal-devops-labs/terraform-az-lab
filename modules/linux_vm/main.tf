@@ -1,7 +1,8 @@
 resource "azurerm_network_interface" "vm_nic" {
   name                = var.nic_name
-  location            = var.rg_location
-  resource_group_name = var.rg_name
+  location            = var.resource_group_location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
 
   ip_configuration {
     name                          = "internal"
@@ -12,10 +13,11 @@ resource "azurerm_network_interface" "vm_nic" {
 }
 resource "azurerm_linux_virtual_machine" "linux_vm" {
   name                = var.vm_name
-  resource_group_name = var.rg_name
-  location            = var.rg_location
+  resource_group_name = var.resource_group_name
+  location            = var.resource_group_location
   size                = var.vm_size
   admin_username      = var.admin_username
+  tags                = var.tags
 
   network_interface_ids = [
     azurerm_network_interface.vm_nic.id
@@ -23,7 +25,7 @@ resource "azurerm_linux_virtual_machine" "linux_vm" {
 
   admin_ssh_key {
     username   = var.admin_username
-    public_key = file(pathexpand(var.ssh_public_key_path))
+    public_key = var.admin_ssh_public_key
   }
 
   os_disk {
@@ -32,17 +34,18 @@ resource "azurerm_linux_virtual_machine" "linux_vm" {
   }
 
   source_image_reference {
-    publisher = split(":", var.vm_image)[0]
-    offer     = split(":", var.vm_image)[1]
-    sku       = split(":", var.vm_image)[2]
-    version   = split(":", var.vm_image)[3]
+    publisher = var.vm_image.publisher
+    offer     = var.vm_image.offer
+    sku       = var.vm_image.sku
+    version   = var.vm_image.version
   }
 }
 resource "azurerm_public_ip" "vm_pip" {
   name                = var.pip_name
-  location            = var.rg_location
-  resource_group_name = var.rg_name
+  location            = var.resource_group_location
+  resource_group_name = var.resource_group_name
   allocation_method   = "Static"
   sku                 = "Standard"
+  tags                = var.tags
 }
 

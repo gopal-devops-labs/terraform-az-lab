@@ -8,7 +8,7 @@ variable "vm_name" {
 }
 variable "vm_image" {
   description = "VM image in the format Publisher:Offer:Sku:Version"
-  type        = string
+  type        = map(string)
 }
 variable "nic_name" {
   description = "Name of the Network Interface Card for the VM"
@@ -22,19 +22,24 @@ variable "admin_username" {
   description = "Admin username for the Ubuntu VM"
   type        = string
 }
-variable "ssh_public_key_path" {
-  description = "Local file path to your SSH public key"
+variable "admin_ssh_public_key" {
+  description = "Admin SSH public key for the Ubuntu VM. Override this by setting the environment variable: export TF_VAR_admin_ssh_public_key=\"$(cat ~/.ssh/id_ed25519.pub)\""
   type        = string
 }
 variable "subnet_id" {
   description = "ID of the Subnet where the VM will be deployed"
   type        = string
 }
-variable "rg_location" {
+variable "resource_group_location" {
   description = "Location of the Azure Resource Group"
   type        = string
 }
-variable "rg_name" {
+variable "resource_group_name" {
   description = "Name of the Azure Resource Group"
   type        = string
+}
+variable "tags" {
+  description = "Tags to be applied to the VM"
+  type        = map(string)
+  default     = {}
 }
