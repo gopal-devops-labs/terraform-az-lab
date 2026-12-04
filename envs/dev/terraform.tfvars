@@ -1,0 +1,13 @@
+resource_group_name = "rg-tflab-dev-cus"
+location            = "Central US"
+vnet_name           = "vnet-tflab-dev-cus"
+subnet_name         = "snet-vm-tflab-dev-cus"
+network_sg_name     = "nsg-vm-tflab-dev-cus"
+address_space       = ["10.10.0.0/16"]
+vm_size             = "Standard_B1s"
+vm_name             = "vm-tflab-dev-cus-01"
+vm_image            = "Canonical:ubuntu-24_04-lts:server:latest"
+nic_name            = "nic-tflab-dev-cus"
+pip_name            = "pip-tflab-dev-cus"
+admin_username      = "tflabuser"
+ssh_public_key_path = "~/.ssh/id_ed25519.pub"

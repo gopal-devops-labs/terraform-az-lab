@@ -1,0 +1,16 @@
+# Terraform working files and state
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+
+# Personal or environment-specific values
+*.auto.tfvars
+backend.hcl
+
+# OS / editor
+.DS_Store
+.vscode/
