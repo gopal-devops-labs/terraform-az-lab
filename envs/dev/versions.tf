@@ -6,4 +6,5 @@ terraform {
     }
   }
   required_version = ">= 1.9"
+  backend "azurerm" {} # values come from backend.hcl
 }
