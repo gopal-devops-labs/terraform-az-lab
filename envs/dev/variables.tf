@@ -46,11 +46,6 @@ variable "appname" {
   description = "Application name for the deployment"
   type        = string
 }
-variable "region" {
-  description = "Azure region for the deployment"
-  type        = string
-  default     = "Central US"
-}
 variable "project" {
   description = "Project name for the deployment"
   type        = string
