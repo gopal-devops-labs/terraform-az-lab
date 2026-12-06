@@ -33,14 +33,16 @@ flowchart LR
 | `modules/network` | Virtual network, subnet (`cidrsubnet` of the address space), NSG with one SSH rule, NSG-to-subnet association |
 | `modules/linux_vm` | Static public IP, network interface, Ubuntu Linux VM (SSH key authentication, VM extensions blocked) |
 | `envs/dev` | Resource group, naming and tags (`locals`), calls both modules |
-| `bootstrap/` | Script that creates the state storage once, before Terraform runs |
+| `bootstrap/` | One-time scripts, run before Terraform: the state storage, and the pipeline's Azure identity and GitHub secrets. `bootstrap.sh` runs both in the right order (setup or cleanup). |
 
 ## Repository layout
 
 ```
 .
 ├── bootstrap/
-│   └── create-state-storage.sh   # one-time: state storage account, container, role
+│   ├── bootstrap.sh              # runs both scripts below in order: setup | cleanup
+│   ├── state-storage.sh          # state storage account, container, your data role, backend.hcl
+│   └── pipeline-identity.sh      # pipeline identity (OIDC), roles, GitHub secrets
 ├── envs/
 │   └── dev/                      # root configuration for dev
 │       ├── main.tf               # resource group, locals (names, tags), module calls
@@ -85,9 +87,11 @@ flowchart LR
 ## Quick start
 
 ```bash
-# 1. Create the state storage (once; safe to run again)
-./bootstrap/create-state-storage.sh centralus dev
-#    → save the printed lines as envs/dev/backend.hcl
+# 1. One-time bootstrap (safe to run again): the state storage, envs/dev/backend.hcl,
+#    and the pipeline's Azure identity and GitHub secrets. Checks everything first,
+#    then asks once.
+./bootstrap/bootstrap.sh setup centralus
+#    Without the pipeline: ./bootstrap/state-storage.sh setup centralus dev
 
 # 2. Your personal values (git-ignored)
 cd envs/dev
@@ -97,6 +101,7 @@ admin_ssh_public_key = "$(cat ~/.ssh/id_ed25519.pub)"
 EOF
 
 # 3. Initialize with the remote backend, then plan and apply
+#    (needs envs/dev/backend.hcl, written by step 1; see "Fresh clone" below)
 terraform init -backend-config=backend.hcl
 terraform plan -input=false -out=tfplan
 terraform apply tfplan
@@ -111,6 +116,48 @@ terraform destroy
 If `terraform init` returns `403 AuthorizationPermissionMismatch` right after
 the bootstrap, the new role assignment hasn't applied yet. Wait a few minutes
 and retry.
+
+## Fresh clone: where `backend.hcl` comes from
+
+The state lives in Azure Storage. `envs/dev/versions.tf` declares
+`backend "azurerm" {}` with no values (partial configuration). The values come
+from `envs/dev/backend.hcl`, which is **git-ignored**, so a fresh clone doesn't
+have it. Without it:
+
+| You run | What happens |
+|---|---|
+| `terraform plan` | `Error: Backend initialization required, please run "terraform init"` |
+| `terraform init` | Asks for `container_name` and `key` only, then fails: ``One of `access_key`, `sas_token`, `use_azuread_auth` and `resource_group_name` must be specified`` |
+| `terraform init -input=false` (CI) | Fails with the same error straight away |
+
+Terraform never falls back to a local state file while the backend block
+exists, so there's no risk of deploying from an empty state by mistake.
+**Don't answer the prompts** (Ctrl-C). Get `backend.hcl` first, in one of
+these ways:
+
+1. **Run the bootstrap script.** It's safe on an existing setup: it reuses the
+   storage and only writes the file.
+   ```bash
+   ./bootstrap/state-storage.sh setup centralus dev
+   ```
+2. **Copy the example** and fill in the storage account name:
+   ```bash
+   cp envs/dev/backend.hcl.example envs/dev/backend.hcl
+   az storage account list -g rg-tfstate-dev-cus --query "[].name" -o tsv   # the name to fill in
+   ```
+3. **Pass the values as flags.** This is how the CI pipeline does it, since it
+   never has the file:
+   ```bash
+   terraform init -backend-config="resource_group_name=rg-tfstate-dev-cus" \
+     -backend-config="storage_account_name=<name>" -backend-config="container_name=tfstate" \
+     -backend-config="key=dev/terraform-az-lab.tfstate" -backend-config="use_azuread_auth=true"
+   ```
+
+Then run `terraform init -backend-config=backend.hcl`. If you already answered
+the prompts or pointed `init` at the wrong values, add `-reconfigure`.
+
+Why the file is git-ignored: the storage account name isn't a secret (access
+needs an Entra ID role), but a public repo shouldn't advertise it.
 
 ## Inputs (envs/dev)
 
@@ -154,8 +201,15 @@ stored in GitHub.
 The VM, its public IP and its disk cost roughly $12–15 a month if left
 running (Central US, pay-as-you-go; check the Azure pricing calculator for
 current prices). The state storage costs cents. Run `terraform destroy` when
-you're done. To remove the state storage too:
-`az group delete -n rg-tfstate-dev-cus`.
+you're done. To remove the bootstrap as well (the state storage, the pipeline
+identity and the GitHub secrets):
+
+```bash
+./bootstrap/bootstrap.sh cleanup centralus
+```
+
+It refuses while the state still tracks resources, so run `terraform destroy`
+first.
 
 ## Roadmap
 
