@@ -159,11 +159,15 @@ setup() {
     echo "Service principal already exists ($SP_OBJECT_ID), reusing it"
   fi
 
-  # 2. Trust GitHub's OIDC tokens, but only for these two cases
+  # 2. Trust GitHub's OIDC tokens, but only for these two cases.
+  # Newer repos use immutable subjects (repo:OWNER@OWNER_ID/REPO@REPO_ID:...), so ask
+  # GitHub for this repo's prefix; fall back to the old name-only form.
+  SUB_PREFIX=$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq '.sub_claim_prefix // empty' 2>/dev/null || true)
+  SUB_PREFIX=${SUB_PREFIX:-repo:$REPO}
   # 2.1. Federated credential for pull requests
-  create_federated_credential "$APP_ID" pull-requests "repo:$REPO:pull_request"
+  create_federated_credential "$APP_ID" pull-requests "$SUB_PREFIX:pull_request"
   # 2.2. Federated credential for main branch
-  create_federated_credential "$APP_ID" main-branch "repo:$REPO:ref:refs/heads/main"
+  create_federated_credential "$APP_ID" main-branch "$SUB_PREFIX:ref:refs/heads/main"
 
   # 3. Roles (az role assignment create is idempotent: an existing assignment is returned, not an error)
   # 3.1. Assign Contributor role at the subscription level
