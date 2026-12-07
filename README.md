@@ -18,7 +18,7 @@ flowchart LR
   subgraph lab["rg-tflab-dev-cus (Terraform)"]
     subgraph vnet["vnet-tflab-dev-cus 10.10.0.0/16"]
       subgraph snet["snet-vm-tflab-dev-cus 10.10.1.0/24"]
-        nic["nic-tflab-dev-cus"] --> vm["vm-tflab-dev-cus-01<br/>Ubuntu 24.04, Standard_B1s"]
+        nic["nic-tflab-dev-cus"] --> vm["vm-tflab-dev-cus-01<br/>Ubuntu 24.04, Standard_B2ats_v2"]
       end
     end
     nsg["nsg-vm-tflab-dev-cus<br/>allow TCP 22 from allowed_ssh_cidr only"] -. attached to .-> snet
@@ -170,7 +170,7 @@ needs an Entra ID role), but a public repo shouldn't advertise it.
 | `admin_ssh_public_key` | yes | | SSH public key for the admin user |
 | `vm_image` | yes | | Marketplace image: `publisher`, `offer`, `sku`, `version` |
 | `address_space` | no | `["10.0.0.0/16"]` | VNet address space (dev uses `10.10.0.0/16`) |
-| `vm_size` | no | `Standard_B1s` | VM size |
+| `vm_size` | no | `Standard_B2ats_v2` | VM size |
 | `admin_username` | no | `azureuser` | Admin user name |
 | `project` | no | `terraform-az-lab` | `project` tag |
 | `repo` | no | this repo | `repo` tag |
@@ -195,6 +195,41 @@ GitHub Actions will run the checks and a `plan` on every pull request, and
 `plan` / `apply` / `destroy` on demand from `main`. The pipeline signs in to
 Azure with **OIDC workload identity federation**, so no client secret is
 stored in GitHub.
+
+**PR checks and the plan run as two separate jobs, so on two separate runners.**
+Only the `plan` job can sign in to Azure: it alone gets `id-token: write` and
+the Azure secrets. The `checks` job runs third-party tools (Checkov and its
+pip dependencies, TFLint and its plugin) on a runner that has no Azure access.
+If one of those tools were compromised, it couldn't request a token for the
+pipeline identity, which has Contributor rights on the subscription.
+Secrets can be limited to single steps, but `id-token: write` applies to a
+whole job, so only a separate job keeps the token away from the scanners.
+Other benefits:
+- PRs from forks still get the checks; only the plan is skipped, because forks
+  get no secrets or OIDC token.
+- The PR shows two status checks, so a code problem and an Azure problem are
+  easy to tell apart, and each job can be rerun on its own.
+
+The cost is about 30–60 seconds and roughly one extra runner minute per PR,
+for starting the second runner and repeating checkout and the Terraform setup.
+
+**Every action is pinned to a full commit SHA, with the version in a comment**
+(`actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`), not
+to a tag such as `@v7`. A tag can be moved to different code by anyone who
+controls the action's repository, including an attacker with a stolen
+maintainer token; a commit SHA always means the same code. This happened in
+March 2025, when the tags of `tj-actions/changed-files` were moved to code
+that printed workflow secrets into the build logs (CVE-2025-30066). Here it
+matters because the `plan` job can get an Azure token, so every action in it
+runs with that access.
+- To find the SHA for a version:
+  `gh api repos/actions/checkout/commits/v7.0.1 --jq .sha`
+- Updates (planned): Dependabot with `package-ecosystem: github-actions` opens
+  PRs that change both the SHA and the version comment.
+- Pinning covers only the action's own code. The tools the workflow downloads
+  are pinned separately: `tflint_version`, the ruleset version in
+  `.tflint.hcl`, and `checkov==<version>` (its pip dependencies are not pinned
+  yet).
 
 ## Cost and cleanup
 
