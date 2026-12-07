@@ -22,7 +22,7 @@ variable "address_space" {
 variable "vm_size" {
   description = "Azure VM SKU size"
   type        = string
-  default     = "Standard_B2ats_v2"
+  default     = "Standard_B1s"
 }
 
 variable "admin_username" {

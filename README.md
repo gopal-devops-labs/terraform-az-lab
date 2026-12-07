@@ -18,7 +18,7 @@ flowchart LR
   subgraph lab["rg-tflab-dev-cus (Terraform)"]
     subgraph vnet["vnet-tflab-dev-cus 10.10.0.0/16"]
       subgraph snet["snet-vm-tflab-dev-cus 10.10.1.0/24"]
-        nic["nic-tflab-dev-cus"] --> vm["vm-tflab-dev-cus-01<br/>Ubuntu 24.04, Standard_B2ats_v2"]
+        nic["nic-tflab-dev-cus"] --> vm["vm-tflab-dev-cus-01<br/>Ubuntu 24.04, Standard_B1s"]
       end
     end
     nsg["nsg-vm-tflab-dev-cus<br/>allow TCP 22 from allowed_ssh_cidr only"] -. attached to .-> snet
@@ -170,7 +170,7 @@ needs an Entra ID role), but a public repo shouldn't advertise it.
 | `admin_ssh_public_key` | yes | | SSH public key for the admin user |
 | `vm_image` | yes | | Marketplace image: `publisher`, `offer`, `sku`, `version` |
 | `address_space` | no | `["10.0.0.0/16"]` | VNet address space (dev uses `10.10.0.0/16`) |
-| `vm_size` | no | `Standard_B2ats_v2` | VM size |
+| `vm_size` | no | `Standard_B1s` | VM size |
 | `admin_username` | no | `azureuser` | Admin user name |
 | `project` | no | `terraform-az-lab` | `project` tag |
 | `repo` | no | this repo | `repo` tag |
