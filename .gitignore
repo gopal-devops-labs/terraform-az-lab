@@ -1,15 +1,41 @@
-# Terraform working files and state
+# Terraform working files and state (state can hold secrets in plain text)
 .terraform/
 *.tfstate
 *.tfstate.*
+.terraform.tfstate.lock.info
 *.tfplan
 tfplan
 crash.log
 crash.*.log
 
+# Terraform CLI config: can hold API tokens
+.terraformrc
+terraform.rc
+
 # Personal or environment-specific values
 *.auto.tfvars
 backend.hcl
+
+# Secrets and credentials: none belong in this repo
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.ppk
+id_rsa*
+id_ecdsa*
+id_ed25519*
+
+# Ansible Vault password files
+.vault_pass*
+.vault-pass*
+vault_pass*
+vault-pass*
+*.vault_pass
+*.vault-pass
 
 # OS / editor
 .DS_Store
