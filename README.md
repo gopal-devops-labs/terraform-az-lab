@@ -1,12 +1,43 @@
-# terraform-az-lab
+# Terraform-AZ-Lab
 
 Terraform on Azure, built the way teams run it: reusable modules, one folder
 per environment, remote state with locking, quality gates before every commit,
-and (in progress) a GitHub Actions pipeline that signs in to Azure with OIDC.
+and a GitHub Actions pipeline that signs in to Azure with OIDC, so no client
+secret is stored anywhere. The reasons behind each choice are in
+[docs/decisions.md](docs/decisions.md).
 
 It deploys a small, locked-down Linux VM environment: a virtual network, a
 subnet with a network security group that allows SSH only from one IP range,
 and an Ubuntu VM that accepts SSH keys only.
+
+## About this project
+
+A hands-on lab built while learning Terraform on Azure, following enterprise
+practices.
+
+## Development approach
+
+I built this lab with Claude Code (Anthropic's AI assistant) as a pair programmer.
+That's deliberate: the repo also shows how I work with AI while staying
+responsible for the result.
+
+**My part**
+- Set the goals and requirements, and made the design decisions and
+  trade-offs recorded in [docs/decisions.md](docs/decisions.md).
+- Built it phase by phase, one branch and pull request per phase. Every
+  change, AI-written or not, went through my review and the same gates:
+  pre-commit, TFLint, Checkov and a reviewed `terraform plan`.
+- Validated it end to end on a real Azure subscription and GitHub: the
+  bootstrap, plan, apply and destroy from my laptop and from the pipeline, and
+  the deploy workflow's confirmation guard.
+
+**Where Claude helped**
+- Planning and code: a phase-by-phase build plan with reference solutions,
+  refactoring my earlier Terraform into portable modules, and the bootstrap
+  Bash scripts with their error handling.
+- Troubleshooting and docs: diagnosing CI/CD failures from the logs (a TFLint
+  rule missing locally, an OIDC subject mismatch, a VM quota limit) and first
+  drafts of the documentation, which I edited.
 
 ## What it builds
 
@@ -39,10 +70,17 @@ flowchart LR
 
 ```
 .
+├── .github/
+│   ├── workflows/
+│   │   ├── terraform-ci.yml      # every PR: checks job, then plan job
+│   │   └── terraform-deploy.yml  # by hand from main: plan | apply | destroy
+│   └── CODEOWNERS
 ├── bootstrap/
 │   ├── bootstrap.sh              # runs both scripts below in order: setup | cleanup
 │   ├── state-storage.sh          # state storage account, container, your data role, backend.hcl
 │   └── pipeline-identity.sh      # pipeline identity (OIDC), roles, GitHub secrets
+├── docs/
+│   └── decisions.md              # why things are built this way
 ├── envs/
 │   └── dev/                      # root configuration for dev
 │       ├── main.tf               # resource group, locals (names, tags), module calls
@@ -55,7 +93,9 @@ flowchart LR
 │   ├── network/
 │   └── linux_vm/
 ├── .pre-commit-config.yaml       # fmt, validate, TFLint, gitleaks
-└── .tflint.hcl                   # TFLint core + azurerm rulesets
+├── .tflint.hcl                   # TFLint core + azurerm rulesets
+├── .gitignore                    # state, plans, personal values, keys, secrets
+└── LICENSE                       # MIT
 ```
 
 ## Design choices
@@ -75,6 +115,13 @@ flowchart LR
   `Internet`.
 - **Modules don't configure providers:** the provider and backend live only in
   `envs/dev`; modules declare `required_providers` with a minimum version.
+- **VM size `Standard_B1s`, with a documented exception:** B-series v1 retires
+  on Nov 15, 2028, and TFLint flags it. The supported B-series v2 sizes need
+  vCPU quota this subscription doesn't have, so the check is skipped on that
+  one line with a written reason.
+
+More detail, including what a production setup would do differently:
+[docs/decisions.md](docs/decisions.md).
 
 ## Prerequisites
 
@@ -82,6 +129,8 @@ flowchart LR
   assignment), and the Azure CLI signed in (`az login`)
 - Terraform 1.9 or later
 - An SSH key pair (`ssh-keygen -t ed25519`)
+- For the pipeline: the GitHub CLI signed in (`gh auth login`) with admin
+  rights on the repo (the bootstrap writes its secrets)
 - For the quality checks: `pre-commit`, TFLint, Checkov and gitleaks
 
 ## Quick start
@@ -181,7 +230,7 @@ needs an Entra ID role), but a public repo shouldn't advertise it.
 |---|---|
 | Every `git commit` (pre-commit) | `terraform fmt`, `terraform validate`, TFLint (core + azurerm rules), gitleaks |
 | Before a PR | `checkov -d . --framework terraform` (security and compliance policies; skips carry a written reason) |
-| Every PR (CI, in progress) | All of the above plus `terraform plan` |
+| Every PR (CI) | `terraform fmt`, `validate`, TFLint and Checkov, then `terraform plan` (gitleaks runs in pre-commit only) |
 
 ```bash
 pre-commit install
@@ -189,12 +238,40 @@ pre-commit run --all-files
 checkov -d . --framework terraform --quiet
 ```
 
-## CI/CD (in progress)
+## CI/CD
 
-GitHub Actions will run the checks and a `plan` on every pull request, and
-`plan` / `apply` / `destroy` on demand from `main`. The pipeline signs in to
-Azure with **OIDC workload identity federation**, so no client secret is
-stored in GitHub.
+```mermaid
+flowchart LR
+  pr["Pull request to main"] --> checks["checks job<br/>fmt, validate, TFLint, Checkov<br/>(no Azure access)"]
+  checks -- pass --> plan["plan job<br/>OIDC sign-in, terraform plan,<br/>change list on the run summary"]
+  plan --> merge["Review and merge"]
+  merge --> deploy["terraform-deploy (by hand, main only)<br/>plan | apply | destroy"]
+```
+
+| Workflow | Runs when | What it does |
+|---|---|---|
+| `terraform-ci` | Every PR to `main` that changes `envs/`, `modules/`, `.tflint.hcl` or the workflows | `checks` job, then the `plan` job against the shared dev state. The run's summary lists each change (action and address only). PRs from forks get the checks but no plan. |
+| `terraform-deploy` | Started by hand from `main` (Actions → terraform-deploy → Run workflow) | `plan`, `apply` or `destroy` for dev. `apply` and `destroy` run only if the `confirm` box repeats the action name. It applies the saved plan file, so it does exactly what the log shows. One run at a time; others queue. |
+
+```bash
+gh workflow run terraform-deploy.yml -f action=plan
+gh workflow run terraform-deploy.yml -f action=apply -f confirm=apply
+gh workflow run terraform-deploy.yml -f action=destroy -f confirm=destroy
+gh run watch
+```
+
+The pipeline signs in to Azure with **OIDC workload identity federation**, so
+no client secret is stored in GitHub. Entra ID trusts GitHub's token for two
+cases only: pull requests in this repo, and runs from `main`. This repo uses
+GitHub's **immutable subject** format (`repo:OWNER@OWNER_ID/REPO@REPO_ID:…`),
+which `bootstrap/pipeline-identity.sh` reads from GitHub instead of
+hard-coding. If the repo were deleted and someone recreated one with the same
+name, Azure still wouldn't trust it.
+
+The IDs and names the pipeline needs (client, tenant and subscription IDs,
+the state storage account, your SSH key and IP range) are stored as GitHub
+secrets, even though none of them is a password, because GitHub masks secret
+values in the run logs.
 
 **PR checks and the plan run as two separate jobs, so on two separate runners.**
 Only the `plan` job can sign in to Azure: it alone gets `id-token: write` and
@@ -252,11 +329,8 @@ first.
 - [x] Portable inputs, naming and tags
 - [x] pre-commit, TFLint, Checkov, gitleaks
 - [x] Remote state with a bootstrap script
-- [ ] GitHub Actions with OIDC: checks and plan on PRs; plan, apply and destroy on demand
+- [x] GitHub Actions with OIDC: checks and plan on PRs; plan, apply and destroy on demand
+- [ ] Approval gate: a `dev` environment with a required reviewer for deploys
+- [ ] Dependabot for action versions; branch ruleset requiring both CI checks
 - [ ] `prod` environment without a public IP (Azure Bastion)
 - [ ] Module versioning, `terraform test`, drift detection
-
-## About this project
-
-A hands-on lab built while learning Terraform on Azure, following enterprise
-practices. Pair-programmed with Claude.
