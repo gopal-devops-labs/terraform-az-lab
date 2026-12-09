@@ -36,8 +36,16 @@ flowchart TB
   you["You / CI runner"]
   subgraph state[" "]
     stT["<b>Resource group</b><br/>rg-tfstate-dev-cus<br/>(bootstrap script)"]:::title
-    sa["Storage account<br/>container: tfstate<br/>state file for dev"]
-    stT ~~~ sa
+    subgraph sacc[" "]
+      saT["<b>Storage account</b><br/>sttflabdev + 6 characters<br/>Entra ID sign-in only"]:::title
+      subgraph cont[" "]
+        contT["<b>Container</b><br/>tfstate"]:::title
+        blob["<b>Blob</b> (the state file)<br/>dev/<br/>terraform-az-lab.tfstate<br/>versioned, locked by lease"]
+        contT ~~~ blob
+      end
+      saT ~~~ cont
+    end
+    stT ~~~ sacc
   end
   subgraph lab[" "]
     labT["<b>Resource group</b><br/>rg-tflab-dev-cus<br/>(Terraform)"]:::title
@@ -59,15 +67,17 @@ flowchart TB
     pip --> nic
     nsg -. "attached to" .-> snet
   end
-  you -- "state, Entra ID sign-in" --> sa
+  you -- "state, Entra ID sign-in" --> blob
   you -- "SSH (key only)" --> pip
   classDef title fill:none,stroke:none
   %% Line styles: thicker, colored. Links are numbered in the order they appear above
   %% (the invisible ~~~ links count too, so they're skipped here).
-  linkStyle 2,6,7 stroke:#2f81f7,stroke-width:3.0px
-  linkStyle 8,9 stroke:#f0883e,stroke-width:3.0px
+  linkStyle 4,8,9 stroke:#2f81f7,stroke-width:3.0px
+  linkStyle 10,11 stroke:#f0883e,stroke-width:3.0px
   style state stroke:#3fb950,stroke-width:3.0px
   style lab stroke:#3fb950,stroke-width:3.0px
+  style sacc stroke:#d29922,stroke-width:3.0px
+  style cont stroke:#d29922,stroke-width:3.0px
   style vnet stroke:#a371f7,stroke-width:3.0px
   style snet stroke:#a371f7,stroke-width:3.0px
 ```
