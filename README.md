@@ -30,6 +30,10 @@ platform engineer (the bootstrap and access) and DevOps engineer (the code and
 the pipeline). Built with Claude Code as a pair programmer: I made the design
 decisions, and ran, tested and reviewed every change.
 
+Shared as is under the [MIT license](LICENSE): fork it and use it freely. It
+isn't maintained for outside contributions, so issues and pull requests are
+turned off.
+
 ## What it builds
 
 ```mermaid
@@ -179,7 +183,10 @@ flowchart TB
   Microsoft Entra ID (true for a personal Azure account)
 - Your own copy of this repo (a fork) where you're **admin**, so the bootstrap
   can set the pipeline's secrets. Forks start with Actions turned off: turn
-  them on in the fork's Actions tab.
+  them on in the fork's Actions tab. In your copy, update `repo` in
+  `envs/dev/terraform.tfvars` (a tag on every resource) and the owner in
+  `.github/CODEOWNERS`. If the bootstrap picks the original repo instead of
+  yours, set `GH_REPO=your-name/terraform-az-lab` and rerun.
 - Optional, for the quality and security checks: pre-commit, TFLint and
   Checkov
 
