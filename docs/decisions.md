@@ -48,10 +48,15 @@ The pipeline signs in with workload identity federation: GitHub issues a
 signed token for each run, and Entra ID exchanges it for a short-lived Azure
 token. Nothing to store, leak or rotate. The federated credentials trust only
 two cases: pull requests in this repo, and runs from `main`. The repo uses
-GitHub's immutable subject format, which includes the owner's and repo's
-numeric IDs, so a repo recreated under the same name by someone else isn't
-trusted. The setup script reads that format from GitHub instead of
-hard-coding it.
+GitHub's immutable subject format (`repo:OWNER@OWNER_ID/REPO@REPO_ID:…`), which
+includes the owner's and repo's numeric IDs, not only their names. The reason
+is name reuse: deleting a repo or organization on GitHub doesn't remove the
+federated credentials in Azure, so a name-based trust stays behind. Anyone who
+later creates an organization or repo with the same name would get a matching
+token and sign in as this pipeline, with Contributor on the subscription.
+Numeric IDs are never reused, so a recreated repo isn't trusted until someone
+with access deliberately updates the credentials by rerunning the setup script.
+The script reads the subject format from GitHub instead of hard-coding it.
 
 ## 6. Checks and plan in separate jobs
 
@@ -60,7 +65,12 @@ with no Azure access. Only the `plan` job gets `id-token: write` and the
 secrets. Checkov and TFLint pull in third-party code; if any of it were
 compromised, it still couldn't get an Azure token. Secrets can be limited to
 one step, but `id-token: write` applies to a whole job, so a separate job is
-the only way. The cost: about a minute of extra runner time per PR.
+the only way. Two more benefits: PRs from forks still get the checks (only
+the plan is skipped, because forks get no secrets or OIDC token), and the PR
+shows two status checks, so a code problem and an Azure problem are easy to
+tell apart and each job can be rerun on its own. The cost: about a minute of
+extra runner time per PR, for starting the second runner and repeating
+checkout and the Terraform setup.
 
 ## 7. Actions pinned to commit SHAs
 
@@ -70,6 +80,15 @@ whoever controls the action's repository, so a pipeline pinned to a tag can
 start running new, unreviewed code without any change in this repo. That is a
 supply-chain security risk, and it matters most in the `plan` job, which can
 get an Azure token. A commit SHA always refers to the same code.
+
+- To find the SHA for a version:
+  `gh api repos/actions/checkout/commits/v7.0.1 --jq .sha`
+- Updates (planned): Dependabot with `package-ecosystem: github-actions` opens
+  PRs that change both the SHA and the version comment.
+- Pinning covers only the action's own code. The tools the workflow downloads
+  are pinned separately: `tflint_version`, the ruleset version in
+  `.tflint.hcl`, and `checkov==<version>` (its pip dependencies are not pinned
+  yet).
 
 ## 8. Deploys by hand, from `main`, with a typed confirmation
 
