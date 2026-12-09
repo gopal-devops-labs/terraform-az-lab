@@ -5,7 +5,9 @@ set -euo pipefail
 # Creates an app registration, service principal and GitHub OIDC federated credentials, then assigns roles.
 # Prerequisites:
 #   1. logged in with `az login` with enough permissions (Owner: the script creates role assignments);
-#   2. logged in with `gh auth login` with admin rights on the repository (to set secrets);
+#   2. logged in with `gh auth login` with admin rights on the repository (to set secrets).
+#      The repository is the one this clone belongs to (your fork, for example). If the clone
+#      has several remotes, choose it with GH_REPO=owner/name;
 #   3. Have the backend resource group and storage account already created, and envs/dev/backend.hcl saved.
 #       Run the below script to create the backend storage if it doesn't exist (it writes backend.hcl)
 #           ./bootstrap/state-storage.sh setup centralus dev
@@ -16,7 +18,7 @@ set -euo pipefail
 #        ./bootstrap/pipeline-identity.sh check-cleanup  # run cleanup's checks only; changes nothing
 # Set BOOTSTRAP_ASSUME_YES=1 to answer yes to the confirmation (bootstrap.sh does this after asking you once).
 
-REPO=gopal-devops-labs/terraform-az-lab
+REPO="" # the GitHub repository of this clone; set by resolve_repo
 APP_NAME=gh-terraform-az-lab
 SSH_PUBLIC_KEY=${SSH_PUBLIC_KEY:-$HOME/.ssh/id_ed25519.pub}
 
@@ -91,6 +93,18 @@ check_logins() {
   command -v gh >/dev/null || die "GitHub CLI (gh) is not installed"
   az account show -o none 2>/dev/null || die "Not logged in to Azure. Run: az login"
   gh auth status >/dev/null 2>&1 || die "Not logged in to GitHub. Run: gh auth login"
+  resolve_repo
+}
+
+# Finds the GitHub repository this clone belongs to, from its git remote, so the script
+# works in a fork too. GH_REPO=owner/name overrides it (gh repo view itself ignores GH_REPO).
+# Admin rights are checked here, so a wrong repository stops the script before any change.
+resolve_repo() {
+  REPO=$(cd "$SCRIPT_DIR" && gh repo view ${GH_REPO:+"$GH_REPO"} --json nameWithOwner --jq .nameWithOwner 2>/dev/null) \
+    || die "${GH_REPO:+GitHub repository '$GH_REPO' (from GH_REPO) not found. }Could not tell which GitHub repository to use. Set GH_REPO=owner/name and rerun."
+  [[ "$REPO" == */* ]] || die "Unexpected GitHub repository name: '$REPO'"
+  [[ $(gh api "repos/$REPO" --jq '.permissions.admin' 2>/dev/null) == "true" ]] \
+    || die "You need admin rights on $REPO to set its secrets. Use your own fork, or set GH_REPO=owner/name."
 }
 
 # Checks everything setup needs that doesn't depend on the state storage, so
