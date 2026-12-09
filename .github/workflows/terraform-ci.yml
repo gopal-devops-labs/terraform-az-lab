@@ -1,4 +1,6 @@
 name: terraform-ci
+# Run title in the Actions list: the workflow name, then the PR title
+run-name: "terraform-ci: PR#${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
 
 # Runs on every pull request to main that touches Terraform code.
 on:
