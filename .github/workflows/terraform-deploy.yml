@@ -1,4 +1,6 @@
 name: terraform-deploy
+# Run title in the Actions list: the workflow name and the action it ran (plan, apply or destroy)
+run-name: "terraform-deploy: ${{ inputs.action }} - dev"
 
 # Started by hand: Actions → terraform-deploy → Run workflow.
 # Only people with write access to the repo can start it.
