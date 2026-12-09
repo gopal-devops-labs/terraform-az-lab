@@ -4,7 +4,7 @@
 # so a fresh clone doesn't have it. Without it, `terraform init` asks for a few of the
 # values and then fails, and `terraform plan` says "Backend initialization required".
 #
-# Get a backend.hcl in one of these ways (details: README, "Already bootstrapped?"):
+# Get a backend.hcl in one of these ways (see the README, Quick start):
 #   1. Let the bootstrap script write it. It's safe to rerun: it reuses the existing storage.
 #        ./bootstrap/state-storage.sh setup centralus dev
 #   2. Copy this file to backend.hcl and fill in storage_account_name. To find it:
