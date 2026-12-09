@@ -23,8 +23,9 @@ VM that accepts SSH keys only.
 
 ## About this project
 
-A hands-on portfolio lab that puts enterprise practices for Terraform on Azure
-into working code, tested end to end from a fresh clone. I played both roles:
+A hands-on portfolio lab: I developed the Terraform code, the bootstrap scripts
+and the CI/CD pipeline to build this Azure infrastructure, following enterprise
+practices, and tested it end to end from a fresh clone. I played both roles:
 platform engineer (the bootstrap and access) and DevOps engineer (the code and
 the pipeline). Built with Claude Code as a pair programmer: I made the design
 decisions, and ran, tested and reviewed every change.
@@ -206,9 +207,6 @@ terraform apply tfplan
 
 # 4. Connect
 $(terraform output -raw ssh_command)
-
-# 5. Clean up the lab resources (the state storage stays)
-terraform destroy
 ```
 
 If `terraform init` returns `403 AuthorizationPermissionMismatch` right after
@@ -218,6 +216,9 @@ and retry.
 On a second machine, `envs/dev/backend.hcl` (git-ignored) is missing. Recreate
 it with `./bootstrap/state-storage.sh setup centralus dev`, which reuses the
 existing storage, then run step 3.
+
+When you're done, follow [Cleanup](#cleanup) to remove the lab, so it doesn't
+keep costing money.
 
 ## Quality and security checks
 
